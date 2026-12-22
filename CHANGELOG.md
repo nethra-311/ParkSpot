@@ -4,6 +4,28 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [aa5808b] - 2026-12-22 22:39:01 IST
+
+- **Progression**: `faf2416` --> `fdfb23f` --> `aa5808b`
+- **Old Commit Hash**: `faf2416`
+- **New Commit Hash**: `aa5808b`
+- **Timestamp (IST)**: `2026-12-22 22:39:01 IST`
+- **Commit Message**: `feat(map): add distinct status markers, details sheet, and location detail screen`
+
+### Progression Summary
+Updated `Source-Code/lib/widgets/map_marker.dart` with distinct Material icons and colors for `available`, `limited`, `full`, and `inactive` states (`iconForStatus`) plus updated accessibility semantics.
+Updated `Source-Code/lib/screens/map/parking_map_screen.dart` so tapping any marker focuses the camera and opens a Material 3 modal bottom sheet with name, address, availability, total slots, occupancy bar, hourly charge, and `View Details` / `Book Slot` actions.
+Updated the map legend to display both icons and colors, and added `Source-Code/lib/screens/location/location_detail_screen.dart` with full slot inventory, amenities, charges, and booking CTA.
+Preserved simulated demo labelling across all screens and kept `PROMPT.md` and `.gitkeep` files unstaged; analysis/tests await Flutter SDK installation.
+
+### Keylogger Report
+No keylogger session `.log` file was found in `setup/keylogger/Windows/logs/` (only `.gitkeep` is present).
+Because no keystroke log exists for this checkpoint, there is no recorded typing activity to compare against the committed marker, bottom sheet, and detail-screen changes.
+All 3 files were created or updated during this agent session after user approval of the commit checkpoint message.
+Keylogger status for this entry is reported honestly as unavailable/not captured.
+
+---
+
 ## [faf2416] - 2026-12-22 22:35:47 IST
 
 - **Progression**: `1955b3f` --> `2da535c` --> `faf2416`
