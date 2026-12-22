@@ -3,12 +3,13 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../config/app_constants.dart';
-import '../../data/demo_parking_data.dart';
 import '../../models/models.dart';
+import '../../providers/parking_provider.dart';
 import '../../themes/app_colors.dart';
 import '../../widgets/app_buttons.dart';
 import '../../widgets/demo_data_banner.dart';
 import '../../widgets/map_marker.dart';
+import '../../widgets/parking_search_filter_bar.dart';
 import '../../widgets/status_indicator.dart';
 import '../location/location_detail_screen.dart';
 
@@ -24,13 +25,17 @@ class ParkingMapScreen extends StatefulWidget {
   const ParkingMapScreen({
     super.key,
     required this.onOpenAvailability,
+    this.parkingProvider,
     this.locations,
     this.onBookLocation,
   });
 
   final VoidCallback onOpenAvailability;
 
-  /// Optional injected locations (defaults to [DemoParkingData.buildLocations]).
+  /// Shared provider syncing search/filters with the Availability tab.
+  final ParkingProvider? parkingProvider;
+
+  /// Optional injected locations when used without [parkingProvider].
   final List<ParkingLocation>? locations;
 
   /// Optional booking callback (wired to `BookSlotScreen` in Milestone M4).
@@ -51,10 +56,12 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
 
   final MapController _mapController = MapController();
 
-  late List<ParkingLocation> _allLocations;
-  VehicleType? _vehicleFilter;
-  bool _showInactive = true;
+  ParkingProvider? _ownedProvider;
+  ParkingProvider get _provider => widget.parkingProvider ?? _ownedProvider!;
+
   String? _selectedLocationId;
+  ParkingFilters _lastFilters = ParkingFilters.empty;
+  bool _mapReady = false;
 
   // Tile loading error state
   int _tileErrorCount = 0;
@@ -65,40 +72,56 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
   @override
   void initState() {
     super.initState();
-    _allLocations = widget.locations ?? DemoParkingData.buildLocations();
+    if (widget.parkingProvider == null) {
+      _ownedProvider = ParkingProvider(initialLocations: widget.locations);
+    }
+    _lastFilters = _provider.filters;
+    _provider.addListener(_onProviderChanged);
   }
 
   @override
   void didUpdateWidget(covariant ParkingMapScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.locations != null && widget.locations != oldWidget.locations) {
-      _allLocations = widget.locations!;
+    if (oldWidget.parkingProvider != widget.parkingProvider) {
+      (oldWidget.parkingProvider ?? _ownedProvider)
+          ?.removeListener(_onProviderChanged);
+      if (widget.parkingProvider != null) {
+        _ownedProvider?.dispose();
+        _ownedProvider = null;
+      } else {
+        _ownedProvider ??= ParkingProvider(initialLocations: widget.locations);
+      }
+      _lastFilters = _provider.filters;
+      _provider.addListener(_onProviderChanged);
     }
   }
 
   @override
   void dispose() {
+    _provider.removeListener(_onProviderChanged);
+    _ownedProvider?.dispose();
     _mapController.dispose();
     super.dispose();
   }
 
-  List<ParkingLocation> get _visibleLocations {
-    return _allLocations.where((loc) {
-      if (!_showInactive && !loc.isActive) return false;
-      if (_vehicleFilter != null && !loc.vehicleTypes.contains(_vehicleFilter)) {
-        return false;
-      }
-      return true;
-    }).toList(growable: false);
+  void _onProviderChanged() {
+    final nextFilters = _provider.filters;
+    if (nextFilters == _lastFilters) return;
+    _lastFilters = nextFilters;
+
+    if (_selectedLocationId != null &&
+        !_provider.filteredLocations.any((l) => l.id == _selectedLocationId)) {
+      _selectedLocationId = null;
+    }
+
+    if (_mapReady && _provider.filteredLocations.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _mapReady) _fitVisibleMarkers();
+      });
+    }
   }
 
-  ParkingLocation? get _selectedLocation {
-    if (_selectedLocationId == null) return null;
-    for (final loc in _visibleLocations) {
-      if (loc.id == _selectedLocationId) return loc;
-    }
-    return null;
-  }
+  List<ParkingLocation> get _visibleLocations => _provider.filteredLocations;
 
   List<LatLng> _coordinatesOf(List<ParkingLocation> list) =>
       list.map((l) => LatLng(l.latitude, l.longitude)).toList(growable: false);
@@ -161,23 +184,6 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
       _tileErrorCount = 0;
       _errorBannerDismissed = false;
       _tileLayerRevision += 1;
-    });
-  }
-
-  void _setVehicleFilter(VehicleType? type) {
-    setState(() {
-      _vehicleFilter = type;
-      if (_selectedLocation == null) _selectedLocationId = null;
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _fitVisibleMarkers();
-    });
-  }
-
-  void _toggleInactive() {
-    setState(() {
-      _showInactive = !_showInactive;
-      if (_selectedLocation == null) _selectedLocationId = null;
     });
   }
 
@@ -326,6 +332,7 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
                             MaterialPageRoute<void>(
                               builder: (_) => LocationDetailScreen(
                                 location: location,
+                                slots: _provider.slotsFor(location.id),
                                 onBookSlot: (_) =>
                                     _handleBookAction(location),
                               ),
@@ -394,268 +401,259 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
     final colorScheme = theme.colorScheme;
     final colors = ParkSpotColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final visible = _visibleLocations;
-    final initialCoords = _coordinatesOf(visible);
+    final provider = _provider;
 
-    return ColoredBox(
-      color: colorScheme.surfaceContainer,
-      child: Stack(
-        children: [
-          // 1. Real OpenStreetMap layer + parking location markers
-          FlutterMap(
-            mapController: _mapController,
-            options: MapOptions(
-              initialCameraFit: initialCoords.length > 1
-                  ? CameraFit.coordinates(
-                      coordinates: initialCoords,
-                      padding: const EdgeInsets.fromLTRB(56, 130, 56, 120),
-                      maxZoom: 15,
-                    )
-                  : null,
-              initialCenter:
-                  initialCoords.isEmpty ? _fallbackCenter : initialCoords.first,
-              initialZoom: 13,
-              minZoom: _minZoom,
-              maxZoom: _maxZoom,
-              backgroundColor: colorScheme.surfaceContainer,
-              interactionOptions: const InteractionOptions(
-                flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-              ),
-              onTap: (_, __) {
-                if (_selectedLocationId != null) {
-                  setState(() => _selectedLocationId = null);
-                }
-              },
-            ),
+    return ListenableBuilder(
+      listenable: provider,
+      builder: (context, _) {
+        final visible = provider.filteredLocations;
+        final filters = provider.filters;
+        final initialCoords = _coordinatesOf(visible);
+
+        return ColoredBox(
+          color: colorScheme.surfaceContainer,
+          child: Stack(
             children: [
-              TileLayer(
-                key: ValueKey<int>(_tileLayerRevision),
-                urlTemplate: _osmTileUrl,
-                userAgentPackageName: _userAgentPackageName,
-                maxNativeZoom: 19,
-                errorTileCallback: _handleTileError,
-                tileBuilder: isDark
-                    ? (context, tileWidget, tile) => ColorFiltered(
-                          colorFilter: ColorFilter.mode(
-                            Colors.black.withValues(alpha: 0.16),
-                            BlendMode.darken,
-                          ),
-                          child: tileWidget,
+              // 1. Real OpenStreetMap layer + parking location markers
+              FlutterMap(
+                mapController: _mapController,
+                options: MapOptions(
+                  onMapReady: () => _mapReady = true,
+                  initialCameraFit: initialCoords.length > 1
+                      ? CameraFit.coordinates(
+                          coordinates: initialCoords,
+                          padding: const EdgeInsets.fromLTRB(56, 170, 56, 110),
+                          maxZoom: 15,
                         )
-                    : null,
-              ),
-              MarkerLayer(
-                markers: [
-                  for (final location in visible)
-                    Marker(
-                      point: LatLng(location.latitude, location.longitude),
-                      width: 68,
-                      height: 48,
-                      alignment: Alignment.topCenter,
-                      child: ParkingMapMarker(
-                        locationName: location.name,
-                        availableSlots: location.availableSlots,
-                        totalSlots: location.totalSlots,
-                        isActive: location.isActive,
-                        isSelected: location.id == _selectedLocationId,
-                        onTap: () => _selectLocation(location),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-
-          // 2. Top overlay: simulated data notice + filter chips + optional error banner
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppConstants.spacingMD,
-                AppConstants.spacingSM,
-                AppConstants.spacingMD,
-                0,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+                      : null,
+                  initialCenter: initialCoords.isEmpty
+                      ? _fallbackCenter
+                      : initialCoords.first,
+                  initialZoom: 13,
+                  minZoom: _minZoom,
+                  maxZoom: _maxZoom,
+                  backgroundColor: colorScheme.surfaceContainer,
+                  interactionOptions: const InteractionOptions(
+                    flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                  ),
+                  onTap: (_, __) {
+                    if (_selectedLocationId != null) {
+                      setState(() => _selectedLocationId = null);
+                    }
+                  },
+                ),
                 children: [
-                  const DemoDataBanner(
-                    compact: true,
-                    message:
-                        'Map shows demo sites; slot availability is simulated, not live sensors.',
+                  TileLayer(
+                    key: ValueKey<int>(_tileLayerRevision),
+                    urlTemplate: _osmTileUrl,
+                    userAgentPackageName: _userAgentPackageName,
+                    maxNativeZoom: 19,
+                    errorTileCallback: _handleTileError,
+                    tileBuilder: isDark
+                        ? (context, tileWidget, tile) => ColorFiltered(
+                              colorFilter: ColorFilter.mode(
+                                Colors.black.withValues(alpha: 0.16),
+                                BlendMode.darken,
+                              ),
+                              child: tileWidget,
+                            )
+                        : null,
                   ),
-                  const SizedBox(height: AppConstants.spacingSM),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _buildFilterChip(
-                          label: 'All (${_allLocations.length})',
-                          selected: _vehicleFilter == null,
-                          onSelected: () => _setVehicleFilter(null),
-                        ),
-                        const SizedBox(width: 6),
-                        for (final type in VehicleType.values) ...[
-                          _buildFilterChip(
-                            label: type.label,
-                            selected: _vehicleFilter == type,
-                            onSelected: () => _setVehicleFilter(
-                              _vehicleFilter == type ? null : type,
-                            ),
+                  MarkerLayer(
+                    markers: [
+                      for (final location in visible)
+                        Marker(
+                          point: LatLng(location.latitude, location.longitude),
+                          width: 68,
+                          height: 48,
+                          alignment: Alignment.topCenter,
+                          child: ParkingMapMarker(
+                            locationName: location.name,
+                            availableSlots: location.availableSlots,
+                            totalSlots: location.totalSlots,
+                            isActive: location.isActive,
+                            isSelected: location.id == _selectedLocationId,
+                            onTap: () => _selectLocation(location),
                           ),
-                          const SizedBox(width: 6),
-                        ],
-                        FilterChip(
-                          label: const Text('Inactive'),
-                          selected: _showInactive,
-                          onSelected: (_) => _toggleInactive(),
                         ),
-                      ],
-                    ),
+                    ],
                   ),
-                  if (_tileErrorCount > 0 && !_errorBannerDismissed) ...[
-                    const SizedBox(height: AppConstants.spacingSM),
-                    _TileErrorBanner(
-                      onRetry: _retryTiles,
-                      onDismiss: () =>
-                          setState(() => _errorBannerDismissed = true),
-                    ),
-                  ],
                 ],
               ),
-            ),
-          ),
 
-          // 3. Right-side map controls (zoom in, zoom out, fit all markers)
-          Positioned(
-            right: AppConstants.spacingMD,
-            bottom: 54,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _MapControlButton(
-                  icon: Icons.add_rounded,
-                  tooltip: 'Zoom in',
-                  onPressed: () => _zoomBy(1),
-                ),
-                const SizedBox(height: AppConstants.spacingSM),
-                _MapControlButton(
-                  icon: Icons.remove_rounded,
-                  tooltip: 'Zoom out',
-                  onPressed: () => _zoomBy(-1),
-                ),
-                const SizedBox(height: AppConstants.spacingSM),
-                _MapControlButton(
-                  icon: Icons.center_focus_strong_rounded,
-                  tooltip: 'Fit all parking locations',
-                  onPressed: _fitVisibleMarkers,
-                ),
-              ],
-            ),
-          ),
-
-          // 4. Bottom-left legend (color + icon) + OpenStreetMap attribution
-          Positioned(
-            left: AppConstants.spacingMD,
-            right: 76,
-            bottom: AppConstants.spacingMD,
-            child: Wrap(
-              spacing: AppConstants.spacingSM,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                _LegendPill(
-                  children: [
-                    _LegendItem(
-                      color: colors.available,
-                      icon: ParkingMapMarker.iconForStatus(
-                        AvailabilityStatus.available,
-                      ),
-                      label: 'Available',
-                    ),
-                    _LegendItem(
-                      color: colors.limited,
-                      icon: ParkingMapMarker.iconForStatus(
-                        AvailabilityStatus.limited,
-                      ),
-                      label: 'Limited',
-                    ),
-                    _LegendItem(
-                      color: colors.full,
-                      icon: ParkingMapMarker.iconForStatus(
-                        AvailabilityStatus.full,
-                      ),
-                      label: 'Full',
-                    ),
-                    if (_showInactive)
-                      _LegendItem(
-                        color: colorScheme.outline,
-                        icon: ParkingMapMarker.iconForStatus(
-                          AvailabilityStatus.inactive,
-                        ),
-                        label: 'Inactive',
-                      ),
-                  ],
-                ),
-                _AttributionPill(
-                  label: '© OpenStreetMap contributors',
-                  backgroundColor: colorScheme.surface.withValues(alpha: 0.9),
-                  foregroundColor: colorScheme.onSurfaceVariant,
-                ),
-              ],
-            ),
-          ),
-
-          // 6. Empty filter state overlay
-          if (visible.isEmpty)
-            Center(
-              child: Card(
-                margin: const EdgeInsets.all(AppConstants.spacingLG),
+              // 2. Top overlay: demo notice + shared search/filter bar + tile errors
+              SafeArea(
                 child: Padding(
-                  padding: const EdgeInsets.all(AppConstants.spacingMD),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppConstants.spacingMD,
+                    AppConstants.spacingSM,
+                    AppConstants.spacingMD,
+                    0,
+                  ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(
-                        Icons.location_off_outlined,
-                        size: 32,
-                        color: colorScheme.onSurfaceVariant,
+                      const DemoDataBanner(
+                        compact: true,
+                        message:
+                            'Map shows demo sites; slot availability is simulated, not live sensors.',
                       ),
                       const SizedBox(height: AppConstants.spacingSM),
-                      Text(
-                        'No matching locations',
-                        style: theme.textTheme.titleSmall,
+                      ParkingSearchFilterBar(
+                        provider: provider,
+                        overlay: true,
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Try clearing the vehicle filter to view all demo sites.',
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall,
+                      const SizedBox(height: 6),
+                      _AttributionPill(
+                        label:
+                            '${visible.length} of ${provider.locations.length} demo locations',
+                        backgroundColor:
+                            colorScheme.surface.withValues(alpha: 0.92),
+                        foregroundColor: colorScheme.onSurface,
                       ),
-                      const SizedBox(height: 12),
-                      TextButton(
-                        onPressed: () => _setVehicleFilter(null),
-                        child: const Text('Show All Locations'),
-                      ),
+                      if (_tileErrorCount > 0 && !_errorBannerDismissed) ...[
+                        const SizedBox(height: AppConstants.spacingSM),
+                        _TileErrorBanner(
+                          onRetry: _retryTiles,
+                          onDismiss: () =>
+                              setState(() => _errorBannerDismissed = true),
+                        ),
+                      ],
                     ],
                   ),
                 ),
               ),
-            ),
-        ],
-      ),
-    );
-  }
 
-  Widget _buildFilterChip({
-    required String label,
-    required bool selected,
-    required VoidCallback onSelected,
-  }) {
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => onSelected(),
+              // 3. Right-side map controls (zoom in, zoom out, fit all markers)
+              Positioned(
+                right: AppConstants.spacingMD,
+                bottom: 54,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _MapControlButton(
+                      icon: Icons.add_rounded,
+                      tooltip: 'Zoom in',
+                      onPressed: () => _zoomBy(1),
+                    ),
+                    const SizedBox(height: AppConstants.spacingSM),
+                    _MapControlButton(
+                      icon: Icons.remove_rounded,
+                      tooltip: 'Zoom out',
+                      onPressed: () => _zoomBy(-1),
+                    ),
+                    const SizedBox(height: AppConstants.spacingSM),
+                    _MapControlButton(
+                      icon: Icons.center_focus_strong_rounded,
+                      tooltip: 'Fit all parking locations',
+                      onPressed: _fitVisibleMarkers,
+                    ),
+                  ],
+                ),
+              ),
+
+              // 4. Bottom-left legend (color + icon) + OpenStreetMap attribution
+              Positioned(
+                left: AppConstants.spacingMD,
+                right: 76,
+                bottom: AppConstants.spacingMD,
+                child: Wrap(
+                  spacing: AppConstants.spacingSM,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    _LegendPill(
+                      children: [
+                        _LegendItem(
+                          color: colors.available,
+                          icon: ParkingMapMarker.iconForStatus(
+                            AvailabilityStatus.available,
+                          ),
+                          label: 'Available',
+                        ),
+                        _LegendItem(
+                          color: colors.limited,
+                          icon: ParkingMapMarker.iconForStatus(
+                            AvailabilityStatus.limited,
+                          ),
+                          label: 'Limited',
+                        ),
+                        _LegendItem(
+                          color: colors.full,
+                          icon: ParkingMapMarker.iconForStatus(
+                            AvailabilityStatus.full,
+                          ),
+                          label: 'Full',
+                        ),
+                        if (filters.showInactive ||
+                            filters.statusFilter == AvailabilityStatus.inactive)
+                          _LegendItem(
+                            color: colorScheme.outline,
+                            icon: ParkingMapMarker.iconForStatus(
+                              AvailabilityStatus.inactive,
+                            ),
+                            label: 'Inactive',
+                          ),
+                      ],
+                    ),
+                    _AttributionPill(
+                      label: '© OpenStreetMap contributors',
+                      backgroundColor:
+                          colorScheme.surface.withValues(alpha: 0.9),
+                      foregroundColor: colorScheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+
+              // 5. Friendly empty state overlay when search/filters return 0 results
+              if (visible.isEmpty)
+                Center(
+                  child: Card(
+                    margin: const EdgeInsets.all(AppConstants.spacingLG),
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppConstants.spacingMD),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 340),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.search_off_rounded,
+                              size: 36,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(height: AppConstants.spacingSM),
+                            Text(
+                              'No matching parking locations',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              filters.hasSearchQuery
+                                  ? 'No sites matched "${filters.trimmedQuery}" with your active filters.'
+                                  : 'Try clearing or resetting filters to see all demo locations.',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodySmall,
+                            ),
+                            const SizedBox(height: 12),
+                            PrimaryActionButton(
+                              label: 'Reset Filters',
+                              icon: Icons.refresh_rounded,
+                              onPressed: provider.resetFilters,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../config/app_constants.dart';
+import '../../providers/parking_provider.dart';
 import '../admin/admin_screen.dart';
 import '../dashboard/availability_dashboard_screen.dart';
 import '../history/booking_history_screen.dart';
@@ -71,11 +72,19 @@ class _AppShellState extends State<AppShell> {
   ];
 
   late int _selectedIndex;
+  late final ParkingProvider _parkingProvider;
 
   @override
   void initState() {
     super.initState();
     _selectedIndex = widget.initialIndex.clamp(0, _destinations.length - 1);
+    _parkingProvider = ParkingProvider();
+  }
+
+  @override
+  void dispose() {
+    _parkingProvider.dispose();
+    super.dispose();
   }
 
   void _selectTab(int index) {
@@ -91,8 +100,13 @@ class _AppShellState extends State<AppShell> {
     final current = _destinations[_selectedIndex];
 
     final pages = <Widget>[
-      ParkingMapScreen(onOpenAvailability: () => _selectTab(1)),
-      const AvailabilityDashboardScreen(),
+      ParkingMapScreen(
+        parkingProvider: _parkingProvider,
+        onOpenAvailability: () => _selectTab(1),
+      ),
+      AvailabilityDashboardScreen(
+        parkingProvider: _parkingProvider,
+      ),
       BookingHistoryScreen(onFindParking: () => _selectTab(1)),
       const AdminScreen(),
     ];

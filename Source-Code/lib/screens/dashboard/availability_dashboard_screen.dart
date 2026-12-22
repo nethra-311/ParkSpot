@@ -1,113 +1,218 @@
 import 'package:flutter/material.dart';
 
 import '../../config/app_constants.dart';
-import '../../widgets/app_buttons.dart';
+import '../../models/models.dart';
+import '../../providers/parking_provider.dart';
+import '../../themes/app_colors.dart';
 import '../../widgets/demo_data_banner.dart';
-import '../../widgets/loading_indicator.dart';
+import '../../widgets/empty_state.dart';
 import '../../widgets/parking_card.dart';
+import '../../widgets/parking_search_filter_bar.dart';
 import '../../widgets/section_header.dart';
-import '../../widgets/status_indicator.dart';
+import '../location/location_detail_screen.dart';
 
-/// Placeholder Availability Dashboard showcasing ParkSpot's reusable UI kit
-/// in light and dark modes (full data wiring arrives in Milestones M2 & M4).
-class AvailabilityDashboardScreen extends StatelessWidget {
-  const AvailabilityDashboardScreen({super.key});
+/// Availability Dashboard wired to the shared [ParkingProvider] so search and
+/// filters stay synchronized with the Map tab.
+///
+/// NOTE: All availability figures and counts are **simulated demo data**,
+/// not connected to live parking sensors.
+class AvailabilityDashboardScreen extends StatefulWidget {
+  const AvailabilityDashboardScreen({
+    super.key,
+    this.parkingProvider,
+  });
+
+  final ParkingProvider? parkingProvider;
 
   @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(AppConstants.spacingMD),
-      children: [
-        const DemoDataBanner(compact: true),
-        const SizedBox(height: AppConstants.spacingLG),
-        const SectionHeader(
-          title: 'Parking Locations',
-          subtitle: 'Preview cards using placeholder demonstration data',
+  State<AvailabilityDashboardScreen> createState() =>
+      _AvailabilityDashboardScreenState();
+}
+
+class _AvailabilityDashboardScreenState
+    extends State<AvailabilityDashboardScreen> {
+  ParkingProvider? _ownedProvider;
+
+  ParkingProvider get _provider => widget.parkingProvider ?? _ownedProvider!;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.parkingProvider == null) {
+      _ownedProvider = ParkingProvider();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant AvailabilityDashboardScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.parkingProvider != widget.parkingProvider) {
+      if (widget.parkingProvider != null) {
+        _ownedProvider?.dispose();
+        _ownedProvider = null;
+      } else {
+        _ownedProvider ??= ParkingProvider();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _ownedProvider?.dispose();
+    super.dispose();
+  }
+
+  void _openDetails(ParkingLocation location) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => LocationDetailScreen(
+          location: location,
+          slots: _provider.slotsFor(location.id),
         ),
-        const SizedBox(height: AppConstants.spacingMD),
-        ParkingCard(
-          name: 'Central Mall Basement Parking',
-          area: 'City Center · Demo Preview',
-          availableSlots: 18,
-          totalSlots: 30,
-          pricePerHour: 40,
-          vehicleTypes: const ['Car', 'Bike', 'EV'],
-          onTap: () => _showPreviewSnackBar(context, 'Central Mall'),
-        ),
-        const SizedBox(height: 12),
-        ParkingCard(
-          name: 'Metro Station Multi-Level',
-          area: 'Transit Hub · Demo Preview',
-          availableSlots: 4,
-          totalSlots: 20,
-          pricePerHour: 25,
-          vehicleTypes: const ['Car', 'Bike'],
-          onTap: () => _showPreviewSnackBar(context, 'Metro Station'),
-        ),
-        const SizedBox(height: 12),
-        ParkingCard(
-          name: 'General Hospital Visitor Lot',
-          area: 'Medical District · Demo Preview',
-          availableSlots: 0,
-          totalSlots: 16,
-          pricePerHour: 30,
-          vehicleTypes: const ['Car'],
-          onTap: () => _showPreviewSnackBar(context, 'General Hospital'),
-        ),
-        const SizedBox(height: AppConstants.spacingLG),
-        const SectionHeader(
-          title: 'Status & Action Components',
-          subtitle: 'Coordinated light and dark theme preview',
-        ),
-        const SizedBox(height: 12),
-        const Wrap(
-          spacing: AppConstants.spacingSM,
-          runSpacing: AppConstants.spacingSM,
-          children: [
-            SlotStatusChip(status: ParkingStatus.available),
-            SlotStatusChip(status: ParkingStatus.limited),
-            SlotStatusChip(status: ParkingStatus.full),
-            SlotStatusChip(status: ParkingStatus.inactive),
-          ],
-        ),
-        const SizedBox(height: AppConstants.spacingMD),
-        Wrap(
-          spacing: 12,
-          runSpacing: AppConstants.spacingSM,
-          children: [
-            PrimaryActionButton(
-              label: 'Reserve Slot',
-              icon: Icons.event_available_outlined,
-              onPressed: () =>
-                  _showPreviewSnackBar(context, 'Booking flow (M4)'),
-            ),
-            SecondaryActionButton(
-              label: 'View Details',
-              icon: Icons.info_outline_rounded,
-              onPressed: () =>
-                  _showPreviewSnackBar(context, 'Location details (M3)'),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppConstants.spacingMD),
-        const Card(
-          child: Padding(
-            padding: EdgeInsets.all(AppConstants.spacingMD),
-            child: LoadingIndicator(
-              compact: true,
-              message: 'Reusable loading indicator ready for async data loads',
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 
-  void _showPreviewSnackBar(BuildContext context, String label) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text('$label — full screen arrives in later milestones.')),
-      );
+  @override
+  Widget build(BuildContext context) {
+    final provider = _provider;
+    final colors = ParkSpotColors.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return ListenableBuilder(
+      listenable: provider,
+      builder: (context, _) {
+        final stats = provider.allStats;
+        final results = provider.filteredLocations;
+        final filters = provider.filters;
+
+        return ListView(
+          padding: const EdgeInsets.all(AppConstants.spacingMD),
+          children: [
+            const DemoDataBanner(
+              compact: true,
+              message:
+                  'Simulated demo availability — not connected to live parking sensors.',
+            ),
+            const SizedBox(height: AppConstants.spacingMD),
+            Row(
+              children: [
+                _SummaryStatCard(
+                  label: 'Available Slots',
+                  value: '${stats.availableSlots}',
+                  icon: Icons.local_parking_rounded,
+                  accent: colors.available,
+                ),
+                const SizedBox(width: AppConstants.spacingSM),
+                _SummaryStatCard(
+                  label: 'Total Slots',
+                  value: '${stats.totalSlots}',
+                  icon: Icons.grid_view_rounded,
+                  accent: colorScheme.primary,
+                ),
+                const SizedBox(width: AppConstants.spacingSM),
+                _SummaryStatCard(
+                  label: 'Matching',
+                  value: '${results.length}/${provider.locations.length}',
+                  icon: Icons.place_outlined,
+                  accent: colors.limited,
+                ),
+              ],
+            ),
+            const SizedBox(height: AppConstants.spacingMD),
+            ParkingSearchFilterBar(provider: provider),
+            const SizedBox(height: AppConstants.spacingLG),
+            SectionHeader(
+              title: 'Parking Locations',
+              subtitle: filters.hasActiveFilters
+                  ? 'Showing ${results.length} of ${provider.locations.length} demo sites'
+                  : '${results.length} demo locations (simulated availability)',
+              actionLabel: filters.hasActiveFilters ? 'Reset' : null,
+              onAction:
+                  filters.hasActiveFilters ? provider.resetFilters : null,
+            ),
+            const SizedBox(height: AppConstants.spacingMD),
+            if (results.isEmpty)
+              Card(
+                child: EmptyState(
+                  icon: Icons.search_off_rounded,
+                  title: 'No matching parking locations',
+                  subtitle: filters.hasSearchQuery
+                      ? 'No locations matched "${filters.trimmedQuery}" with the '
+                          'current filters. Try clearing your search or resetting filters.'
+                      : 'No locations match the selected filter criteria. '
+                          'Reset filters to browse all demo parking sites.',
+                  actionLabel: 'Reset Filters',
+                  onAction: provider.resetFilters,
+                ),
+              )
+            else
+              for (var i = 0; i < results.length; i++) ...[
+                if (i > 0) const SizedBox(height: 12),
+                ParkingCard(
+                  name: results[i].name,
+                  area: '${results[i].area} · ${results[i].address}',
+                  availableSlots: results[i].availableSlots,
+                  totalSlots: results[i].totalSlots,
+                  pricePerHour: results[i].pricePerHour,
+                  vehicleTypes: results[i]
+                      .vehicleTypes
+                      .map((t) => t.label)
+                      .toList(growable: false),
+                  isActive: results[i].isActive,
+                  onTap: () => _openDetails(results[i]),
+                ),
+              ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _SummaryStatCard extends StatelessWidget {
+  const _SummaryStatCard({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.accent,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Expanded(
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 18, color: accent),
+              const SizedBox(height: 6),
+              Text(
+                value,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              Text(
+                label,
+                style: theme.textTheme.labelSmall,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
