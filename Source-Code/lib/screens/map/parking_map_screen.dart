@@ -9,8 +9,8 @@ import '../../themes/app_colors.dart';
 import '../../widgets/app_buttons.dart';
 import '../../widgets/demo_data_banner.dart';
 import '../../widgets/map_marker.dart';
-import '../../widgets/parking_card.dart';
 import '../../widgets/status_indicator.dart';
+import '../location/location_detail_screen.dart';
 
 /// Interactive geographic parking map backed by `flutter_map` and OpenStreetMap.
 ///
@@ -25,12 +25,16 @@ class ParkingMapScreen extends StatefulWidget {
     super.key,
     required this.onOpenAvailability,
     this.locations,
+    this.onBookLocation,
   });
 
   final VoidCallback onOpenAvailability;
 
   /// Optional injected locations (defaults to [DemoParkingData.buildLocations]).
   final List<ParkingLocation>? locations;
+
+  /// Optional booking callback (wired to `BookSlotScreen` in Milestone M4).
+  final ValueChanged<ParkingLocation>? onBookLocation;
 
   @override
   State<ParkingMapScreen> createState() => _ParkingMapScreenState();
@@ -129,6 +133,11 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
     final currentZoom = _mapController.camera.zoom;
     final targetZoom = currentZoom < _focusZoom ? _focusZoom : currentZoom;
     _mapController.move(LatLng(location.latitude, location.longitude), targetZoom);
+    _showLocationDetailsSheet(location).whenComplete(() {
+      if (mounted && _selectedLocationId == location.id) {
+        setState(() => _selectedLocationId = null);
+      }
+    });
   }
 
   void _handleTileError(TileImage tile, Object error, StackTrace? stackTrace) {
@@ -172,12 +181,19 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
     });
   }
 
-  void _showLocationDetailsSheet(ParkingLocation location) {
+  Future<void> _showLocationDetailsSheet(ParkingLocation location) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final colors = ParkSpotColors.of(context);
     final status = location.availabilityStatus;
+    final statusColor = switch (status) {
+      AvailabilityStatus.available => colors.available,
+      AvailabilityStatus.limited => colors.limited,
+      AvailabilityStatus.full => colors.full,
+      AvailabilityStatus.inactive => colorScheme.outline,
+    };
 
-    showModalBottomSheet<void>(
+    return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (sheetContext) {
@@ -193,22 +209,48 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  location.name,
-                  style: theme.textTheme.titleLarge,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${location.address}, ${location.area}',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Coordinates: ${location.latitude.toStringAsFixed(4)}, '
-                  '${location.longitude.toStringAsFixed(4)}',
-                  style: theme.textTheme.bodySmall,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: switch (status) {
+                          AvailabilityStatus.available =>
+                            colors.availableContainer,
+                          AvailabilityStatus.limited => colors.limitedContainer,
+                          AvailabilityStatus.full => colors.fullContainer,
+                          AvailabilityStatus.inactive =>
+                            colorScheme.surfaceContainerHighest,
+                        },
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        ParkingMapMarker.iconForStatus(status),
+                        color: statusColor,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            location.name,
+                            style: theme.textTheme.titleLarge,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${location.address}, ${location.area}',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 Wrap(
@@ -218,46 +260,98 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
                     SlotStatusChip(
                       status: _toWidgetStatus(status),
                       label: location.isActive
-                          ? '${location.availableSlots} / ${location.totalSlots} free (demo)'
+                          ? '${status.label} · ${location.availableSlots} free'
                           : 'Inactive / Maintenance',
                     ),
-                    Chip(
-                      avatar: const Icon(Icons.currency_rupee_rounded, size: 16),
-                      label: Text('${_formatPrice(location.pricePerHour)}/hr'),
+                    for (final type in location.vehicleTypes)
+                      Chip(
+                        label: Text(type.label),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    _SheetStatTile(
+                      label: 'Available',
+                      value: location.isActive
+                          ? '${location.availableSlots}'
+                          : '—',
+                      accent: statusColor,
+                    ),
+                    const SizedBox(width: 8),
+                    _SheetStatTile(
+                      label: 'Total Slots',
+                      value: '${location.totalSlots}',
+                      accent: colorScheme.onSurface,
+                    ),
+                    const SizedBox(width: 8),
+                    _SheetStatTile(
+                      label: 'Charge / hr',
+                      value:
+                          '${AppConstants.currencySymbol}${_formatPrice(location.pricePerHour)}',
+                      accent: colorScheme.primary,
                     ),
                   ],
                 ),
-                if (location.amenities.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text('Amenities', style: theme.textTheme.labelLarge),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: AppConstants.spacingSM,
-                    runSpacing: 6,
-                    children: [
-                      for (final item in location.amenities)
-                        Chip(
-                          label: Text(item),
-                          visualDensity: VisualDensity.compact,
-                        ),
-                    ],
+                if (location.isActive && location.totalSlots > 0) ...[
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: LinearProgressIndicator(
+                      value: location.occupancyRate,
+                      minHeight: 7,
+                      color: statusColor,
+                      backgroundColor: colorScheme.surfaceContainerHighest,
+                    ),
                   ),
                 ],
                 const SizedBox(height: 12),
                 const DemoDataBanner(
                   compact: true,
                   message:
-                      'Availability is simulated demo data, not from live parking sensors.',
+                      'Simulated demo availability — not connected to live parking sensors.',
                 ),
                 const SizedBox(height: AppConstants.spacingMD),
-                PrimaryActionButton(
-                  label: 'Open Availability List',
-                  icon: Icons.dashboard_outlined,
-                  expand: true,
-                  onPressed: () {
-                    Navigator.of(sheetContext).pop();
-                    widget.onOpenAvailability();
-                  },
+                Row(
+                  children: [
+                    Expanded(
+                      child: SecondaryActionButton(
+                        label: 'View Details',
+                        icon: Icons.open_in_new_rounded,
+                        onPressed: () {
+                          Navigator.of(sheetContext).pop();
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => LocationDetailScreen(
+                                location: location,
+                                onBookSlot: (_) =>
+                                    _handleBookAction(location),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: AppConstants.spacingSM),
+                    Expanded(
+                      child: PrimaryActionButton(
+                        label: location.hasAvailableSlots
+                            ? 'Book Slot'
+                            : (location.isActive ? 'Full' : 'Unavailable'),
+                        icon: location.hasAvailableSlots
+                            ? Icons.event_available_outlined
+                            : Icons.block_rounded,
+                        onPressed: location.hasAvailableSlots
+                            ? () {
+                                Navigator.of(sheetContext).pop();
+                                _handleBookAction(location);
+                              }
+                            : null,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -265,6 +359,23 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
         );
       },
     );
+  }
+
+  void _handleBookAction(ParkingLocation location) {
+    if (widget.onBookLocation != null) {
+      widget.onBookLocation!(location);
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            'Demo booking for ${location.name} (${AppConstants.currencySymbol}'
+            '${_formatPrice(location.pricePerHour)}/hr) arrives in Milestone M4.',
+          ),
+        ),
+      );
   }
 
   ParkingStatus _toWidgetStatus(AvailabilityStatus status) => switch (status) {
@@ -284,7 +395,6 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
     final colors = ParkSpotColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final visible = _visibleLocations;
-    final selected = _selectedLocation;
     final initialCoords = _coordinatesOf(visible);
 
     return ColoredBox(
@@ -419,7 +529,7 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
           // 3. Right-side map controls (zoom in, zoom out, fit all markers)
           Positioned(
             right: AppConstants.spacingMD,
-            bottom: selected != null ? 210 : 54,
+            bottom: 54,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -444,82 +554,57 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
             ),
           ),
 
-          // 4. Bottom-left legend + OpenStreetMap attribution (when no card covers it)
-          if (selected == null)
-            Positioned(
-              left: AppConstants.spacingMD,
-              right: 76,
-              bottom: AppConstants.spacingMD,
-              child: Wrap(
-                spacing: AppConstants.spacingSM,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  _LegendPill(
-                    children: [
-                      _LegendItem(color: colors.available, label: 'Available'),
-                      _LegendItem(color: colors.limited, label: 'Limited'),
-                      _LegendItem(color: colors.full, label: 'Full'),
-                      if (_showInactive)
-                        _LegendItem(
-                          color: colorScheme.outline,
-                          label: 'Inactive',
-                        ),
-                    ],
-                  ),
-                  _AttributionPill(
-                    label: '© OpenStreetMap contributors',
-                    backgroundColor: colorScheme.surface.withValues(alpha: 0.9),
-                    foregroundColor: colorScheme.onSurfaceVariant,
-                  ),
-                ],
-              ),
-            ),
-
-          // 5. Selected parking location preview card
-          if (selected != null)
-            Positioned(
-              left: AppConstants.spacingMD,
-              right: AppConstants.spacingMD,
-              bottom: AppConstants.spacingMD,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ParkingCard(
-                    name: selected.name,
-                    area: selected.area,
-                    availableSlots: selected.availableSlots,
-                    totalSlots: selected.totalSlots,
-                    pricePerHour: selected.pricePerHour,
-                    vehicleTypes: selected.vehicleTypes
-                        .map((t) => t.label)
-                        .toList(growable: false),
-                    isActive: selected.isActive,
-                    onTap: () => _showLocationDetailsSheet(selected),
-                  ),
-                  const SizedBox(height: AppConstants.spacingSM),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: PrimaryActionButton(
-                          label: 'Location Details',
-                          icon: Icons.info_outline_rounded,
-                          onPressed: () => _showLocationDetailsSheet(selected),
-                        ),
+          // 4. Bottom-left legend (color + icon) + OpenStreetMap attribution
+          Positioned(
+            left: AppConstants.spacingMD,
+            right: 76,
+            bottom: AppConstants.spacingMD,
+            child: Wrap(
+              spacing: AppConstants.spacingSM,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _LegendPill(
+                  children: [
+                    _LegendItem(
+                      color: colors.available,
+                      icon: ParkingMapMarker.iconForStatus(
+                        AvailabilityStatus.available,
                       ),
-                      const SizedBox(width: AppConstants.spacingSM),
-                      SecondaryActionButton(
-                        label: 'Close',
-                        icon: Icons.close_rounded,
-                        onPressed: () =>
-                            setState(() => _selectedLocationId = null),
+                      label: 'Available',
+                    ),
+                    _LegendItem(
+                      color: colors.limited,
+                      icon: ParkingMapMarker.iconForStatus(
+                        AvailabilityStatus.limited,
                       ),
-                    ],
-                  ),
-                ],
-              ),
+                      label: 'Limited',
+                    ),
+                    _LegendItem(
+                      color: colors.full,
+                      icon: ParkingMapMarker.iconForStatus(
+                        AvailabilityStatus.full,
+                      ),
+                      label: 'Full',
+                    ),
+                    if (_showInactive)
+                      _LegendItem(
+                        color: colorScheme.outline,
+                        icon: ParkingMapMarker.iconForStatus(
+                          AvailabilityStatus.inactive,
+                        ),
+                        label: 'Inactive',
+                      ),
+                  ],
+                ),
+                _AttributionPill(
+                  label: '© OpenStreetMap contributors',
+                  backgroundColor: colorScheme.surface.withValues(alpha: 0.9),
+                  foregroundColor: colorScheme.onSurfaceVariant,
+                ),
+              ],
             ),
+          ),
 
           // 6. Empty filter state overlay
           if (visible.isEmpty)
@@ -695,10 +780,60 @@ class _LegendPill extends StatelessWidget {
   }
 }
 
+class _SheetStatTile extends StatelessWidget {
+  const _SheetStatTile({
+    required this.label,
+    required this.value,
+    required this.accent,
+  });
+
+  final String label;
+  final String value;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: BoxDecoration(
+          color: colorScheme.surfaceContainer,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          children: [
+            Text(
+              value,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+                color: accent,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: theme.textTheme.labelSmall,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _LegendItem extends StatelessWidget {
-  const _LegendItem({required this.color, required this.label});
+  const _LegendItem({
+    required this.color,
+    required this.icon,
+    required this.label,
+  });
 
   final Color color;
+  final IconData icon;
   final String label;
 
   @override
@@ -707,8 +842,8 @@ class _LegendItem extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        StatusDot(color: color, size: 8),
-        const SizedBox(width: 4),
+        Icon(icon, size: 12, color: color),
+        const SizedBox(width: 3),
         Text(
           label,
           style: theme.textTheme.labelSmall?.copyWith(

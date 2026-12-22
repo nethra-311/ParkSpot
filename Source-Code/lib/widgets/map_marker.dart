@@ -5,6 +5,10 @@ import '../themes/app_colors.dart';
 
 /// Interactive availability-colored marker pin rendered on the OpenStreetMap view.
 ///
+/// Uses both **distinct colors and icons** for `available`, `limited`, `full`,
+/// and `inactive` states so availability remains clear even without relying on
+/// color alone.
+///
 /// NOTE: Displayed slot counts represent **simulated demo availability**,
 /// not real-time hardware sensor readings.
 class ParkingMapMarker extends StatelessWidget {
@@ -24,6 +28,14 @@ class ParkingMapMarker extends StatelessWidget {
   final bool isActive;
   final bool isSelected;
   final VoidCallback onTap;
+
+  /// Returns the distinct Material icon representing [status].
+  static IconData iconForStatus(AvailabilityStatus status) => switch (status) {
+        AvailabilityStatus.available => Icons.local_parking_rounded,
+        AvailabilityStatus.limited => Icons.warning_amber_rounded,
+        AvailabilityStatus.full => Icons.block_rounded,
+        AvailabilityStatus.inactive => Icons.build_outlined,
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -46,10 +58,16 @@ class ParkingMapMarker extends StatelessWidget {
     final Color foreground =
         theme.brightness == Brightness.dark ? const Color(0xFF0E141B) : Colors.white;
 
-    final String label = isActive ? '$availableSlots' : '!';
+    final String label = switch (status) {
+      AvailabilityStatus.inactive => 'Off',
+      AvailabilityStatus.full => '0',
+      _ => '$availableSlots',
+    };
+
     final String semanticsText = isActive
-        ? '$locationName, $availableSlots of $totalSlots slots free (simulated demo data), ${status.label}'
-        : '$locationName, inactive (simulated demo data)';
+        ? '$locationName, $availableSlots of $totalSlots slots free '
+            '(simulated demo data), ${status.label}'
+        : '$locationName, inactive for maintenance (simulated demo data)';
 
     return Semantics(
       button: true,
@@ -58,14 +76,14 @@ class ParkingMapMarker extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: AnimatedScale(
-          scale: isSelected ? 1.18 : 1.0,
+          scale: isSelected ? 1.2 : 1.0,
           duration: const Duration(milliseconds: 160),
           curve: Curves.easeOutCubic,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                constraints: const BoxConstraints(minWidth: 38, minHeight: 34),
+                constraints: const BoxConstraints(minWidth: 42, minHeight: 34),
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: fill,
@@ -73,15 +91,15 @@ class ParkingMapMarker extends StatelessWidget {
                   border: Border.all(
                     color: isSelected
                         ? colorScheme.onSurface
-                        : Colors.white.withValues(alpha: 0.92),
+                        : Colors.white.withValues(alpha: 0.94),
                     width: isSelected ? 2.6 : 1.8,
                   ),
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withValues(
-                        alpha: isSelected ? 0.34 : 0.22,
+                        alpha: isSelected ? 0.36 : 0.22,
                       ),
-                      blurRadius: isSelected ? 10 : 6,
+                      blurRadius: isSelected ? 12 : 6,
                       offset: const Offset(0, 3),
                     ),
                   ],
@@ -91,13 +109,11 @@ class ParkingMapMarker extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      isActive
-                          ? Icons.local_parking_rounded
-                          : Icons.build_outlined,
-                      size: 13,
+                      iconForStatus(status),
+                      size: 14,
                       color: foreground,
                     ),
-                    const SizedBox(width: 2),
+                    const SizedBox(width: 3),
                     Text(
                       label,
                       style: theme.textTheme.labelMedium?.copyWith(
@@ -109,7 +125,7 @@ class ParkingMapMarker extends StatelessWidget {
                 ),
               ),
               CustomPaint(
-                size: const Size(10, 6),
+                size: const Size(11, 6),
                 painter: _PinPointerPainter(color: fill),
               ),
             ],
