@@ -4,6 +4,28 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [7d5573e] - 2026-12-22 22:19:45 IST
+
+- **Progression**: `7159ef5` --> `ababe4d` --> `7d5573e`
+- **Old Commit Hash**: `7159ef5`
+- **New Commit Hash**: `7d5573e`
+- **Timestamp (IST)**: `2026-12-22 22:19:45 IST`
+- **Commit Message**: `feat(ui): add Material 3 navigation shell and reusable widgets`
+
+### Progression Summary
+Added `app_constants.dart`, `app.dart`, and `main.dart` wiring ParkSpot's existing Material 3 light/dark themes and local theme-mode toggling.
+Implemented `AppShell` with `IndexedStack` state preservation, responsive bottom `NavigationBar` / wide `NavigationRail`, and four sections: Map, Availability, Bookings, and Admin.
+Added placeholder screens for each tab plus seven reusable theme-aware widgets: `ParkingCard`, `SlotStatusChip`/`StatusDot`, `PrimaryActionButton`/`SecondaryActionButton`, `LoadingIndicator`, `SectionHeader`, `DemoDataBanner`, and `EmptyState`.
+Left `Source-Code/lib/themes/` untouched and kept `PROMPT.md` and `.gitkeep` files unstaged; Flutter analysis/tests await Flutter SDK installation.
+
+### Keylogger Report
+No keylogger session `.log` file was found in `setup/keylogger/Windows/logs/` (only `.gitkeep` is present).
+Because no keystroke log exists for this checkpoint, there is no recorded typing activity to compare against the committed navigation and widget files.
+All 15 files were created in this agent session after user approval of the commit checkpoint message.
+Keylogger status for this entry is reported honestly as unavailable/not captured.
+
+---
+
 ## [7159ef5] - 2026-12-22 22:09:28 IST
 
 - **Progression**: `966bb28` --> `d03a53a` --> `7159ef5`
