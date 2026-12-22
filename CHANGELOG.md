@@ -4,6 +4,28 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [1955b3f] - 2026-12-22 22:28:06 IST
+
+- **Progression**: `7d5573e` --> `510a227` --> `1955b3f`
+- **Old Commit Hash**: `7d5573e`
+- **New Commit Hash**: `1955b3f`
+- **Timestamp (IST)**: `2026-12-22 22:28:06 IST`
+- **Commit Message**: `feat(models): add ParkSpot data models and simulated demo data`
+
+### Progression Summary
+Added pure-Dart immutable models in `Source-Code/lib/models/`: `enums.dart`, `parking_location.dart`, `parking_slot.dart`, `booking.dart`, `app_user.dart`, `parking_stats.dart`, and the `models.dart` barrel export.
+Included typed enums (`DataSourceMode`, `VehicleType`, `AvailabilityStatus`, `BookingStatus`, `UserRole`), JSON serialization (`toJson`/`fromJson`), `copyWith`, value equality, and derived status/stats helpers.
+Added `Source-Code/lib/data/demo_parking_data.dart` with 8 realistic Coimbatore demo parking locations (all states: available, limited, full, inactive), consistent slot inventory generation, demo driver/admin profiles, and 2 sample bookings.
+Explicitly labelled all availability information as simulated demo data (not live sensors) and left `PROMPT.md` and `.gitkeep` files unstaged; analysis/tests await Flutter SDK installation.
+
+### Keylogger Report
+No keylogger session `.log` file was found in `setup/keylogger/Windows/logs/` (only `.gitkeep` is present).
+Because no keystroke log exists for this checkpoint, there is no recorded typing activity to compare against the committed model and demo-data files.
+All 8 files were created during this agent session after user approval of the commit checkpoint message.
+Keylogger status for this entry is reported honestly as unavailable/not captured.
+
+---
+
 ## [7d5573e] - 2026-12-22 22:19:45 IST
 
 - **Progression**: `7159ef5` --> `ababe4d` --> `7d5573e`
