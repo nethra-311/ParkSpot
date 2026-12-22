@@ -4,6 +4,28 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [faf2416] - 2026-12-22 22:35:47 IST
+
+- **Progression**: `1955b3f` --> `2da535c` --> `faf2416`
+- **Old Commit Hash**: `1955b3f`
+- **New Commit Hash**: `faf2416`
+- **Timestamp (IST)**: `2026-12-22 22:35:47 IST`
+- **Commit Message**: `feat(map): implement OpenStreetMap view with demo markers and error handling`
+
+### Progression Summary
+Added `Source-Code/lib/widgets/map_marker.dart` rendering availability-colored interactive parking pins with free-slot counts, selection animation, pointer tails, and accessibility semantics.
+Updated `Source-Code/lib/screens/map/parking_map_screen.dart` with `flutter_map` and OpenStreetMap tiles displaying all 8 demo parking locations at their geographic coordinates.
+Added zoom in/out, fit-all/recenter controls, vehicle-type and inactive filters, legend pill, OSM attribution, dark-mode tile dimming, and a preview card with a details modal sheet.
+Handled tile-loading failures gracefully with a dismissible retry banner while keeping markers usable and clearly labelling all availability as simulated demo data (not live sensors); analysis/tests await Flutter SDK installation.
+
+### Keylogger Report
+No keylogger session `.log` file was found in `setup/keylogger/Windows/logs/` (only `.gitkeep` is present).
+Because no keystroke log exists for this checkpoint, there is no recorded typing activity to compare against the committed map screen and marker widget.
+Both files were created or updated during this agent session after user approval of the commit checkpoint message.
+Keylogger status for this entry is reported honestly as unavailable/not captured.
+
+---
+
 ## [1955b3f] - 2026-12-22 22:28:06 IST
 
 - **Progression**: `7d5573e` --> `510a227` --> `1955b3f`
