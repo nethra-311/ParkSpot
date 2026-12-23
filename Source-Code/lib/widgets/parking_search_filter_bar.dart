@@ -27,6 +27,7 @@ class ParkingSearchFilterBar extends StatefulWidget {
 
 class _ParkingSearchFilterBarState extends State<ParkingSearchFilterBar> {
   static const List<double> _pricePresets = <double>[20, 30, 40, 50];
+  static const List<double> _distancePresets = <double>[2, 5, 10];
 
   late final TextEditingController _searchController;
 
@@ -73,6 +74,7 @@ class _ParkingSearchFilterBarState extends State<ParkingSearchFilterBar> {
       builder: (sheetContext) => _ParkingFilterSheet(
         provider: widget.provider,
         pricePresets: _pricePresets,
+        distancePresets: _distancePresets,
       ),
     );
   }
@@ -199,6 +201,17 @@ class _ParkingSearchFilterBarState extends State<ParkingSearchFilterBar> {
       );
     }
 
+    if (filters.maxDistanceKm != null) {
+      final km = filters.maxDistanceKm!.toInt();
+      chips.add(
+        InputChip(
+          backgroundColor: chipBg,
+          label: Text('≤ $km km'),
+          onDeleted: () => p.setMaxDistanceKm(null),
+        ),
+      );
+    }
+
     if (filters.vehicleType != null) {
       chips.add(
         InputChip(
@@ -268,10 +281,12 @@ class _ParkingFilterSheet extends StatelessWidget {
   const _ParkingFilterSheet({
     required this.provider,
     required this.pricePresets,
+    required this.distancePresets,
   });
 
   final ParkingProvider provider;
   final List<double> pricePresets;
+  final List<double> distancePresets;
 
   @override
   Widget build(BuildContext context) {
@@ -385,6 +400,31 @@ class _ParkingFilterSheet extends StatelessWidget {
                                   filters.maxPricePerHour == price
                                       ? null
                                       : price,
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: AppConstants.spacingLG),
+                        Text(
+                          'Maximum Distance (from Coimbatore Center)',
+                          style: theme.textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: AppConstants.spacingSM),
+                        Wrap(
+                          spacing: AppConstants.spacingSM,
+                          runSpacing: AppConstants.spacingSM,
+                          children: [
+                            ChoiceChip(
+                              label: const Text('Any Distance'),
+                              selected: filters.maxDistanceKm == null,
+                              onSelected: (_) => provider.setMaxDistanceKm(null),
+                            ),
+                            for (final km in distancePresets)
+                              ChoiceChip(
+                                label: Text('≤ ${km.toInt()} km'),
+                                selected: filters.maxDistanceKm == km,
+                                onSelected: (_) => provider.setMaxDistanceKm(
+                                  filters.maxDistanceKm == km ? null : km,
                                 ),
                               ),
                           ],

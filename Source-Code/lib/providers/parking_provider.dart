@@ -122,6 +122,10 @@ class ParkingProvider extends ChangeNotifier {
   void setMaxPrice(double? maxPrice) => updateFilters(
         maxPrice == null ? _filters.copyWith(clearMaxPrice: true) : _filters.copyWith(maxPricePerHour: maxPrice),
       );
+  void setMaxDistanceKm(double? maxKm) => updateFilters(
+        maxKm == null ? _filters.copyWith(clearMaxDistance: true) : _filters.copyWith(maxDistanceKm: maxKm),
+      );
+  double distanceKmTo(ParkingLocation location) => distanceKmFrom(location);
   void setVehicleType(VehicleType? type) => updateFilters(
         type == null ? _filters.copyWith(clearVehicleType: true) : _filters.copyWith(vehicleType: type),
       );

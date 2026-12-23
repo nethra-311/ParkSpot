@@ -24,4 +24,35 @@ void main() {
     expect(stats.availableSlots, activeLocations.fold<int>(0, (s, l) => s + l.availableSlots));
     expect(stats.occupiedSlots, stats.totalSlots - stats.availableSlots);
   });
+
+  test('ParkingFilters distance filter and nearestFirst sort work', () {
+    final locations = DemoParkingData.buildLocations(timestamp: DateTime(2026, 1, 1));
+    const nearbyFilter = ParkingFilters(
+      maxDistanceKm: 3,
+      sortBy: ParkingSortOption.nearestFirst,
+    );
+    final nearby = nearbyFilter.apply(locations);
+    expect(nearby, isNotEmpty);
+    for (final loc in nearby) {
+      expect(distanceKmFrom(loc) <= 3.0, true);
+    }
+    for (var i = 1; i < nearby.length; i++) {
+      expect(distanceKmFrom(nearby[i]) >= distanceKmFrom(nearby[i - 1]), true);
+    }
+  });
+
+  test('ParkingFilters combines price, distance, and vehicle type', () {
+    final locations = DemoParkingData.buildLocations(timestamp: DateTime(2026, 1, 1));
+    const combined = ParkingFilters(
+      maxPricePerHour: 40,
+      maxDistanceKm: 10,
+      vehicleType: VehicleType.ev,
+    );
+    final result = combined.apply(locations);
+    for (final loc in result) {
+      expect(loc.pricePerHour <= 40, true);
+      expect(distanceKmFrom(loc) <= 10.0, true);
+      expect(loc.vehicleTypes.contains(VehicleType.ev), true);
+    }
+  });
 }

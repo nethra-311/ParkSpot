@@ -87,6 +87,28 @@ class _BookSlotScreenState extends State<BookSlotScreen> {
     final parking = context.read<ParkingProvider>();
     final bookings = context.read<BookingProvider>();
     final location = parking.locationById(widget.location.id) ?? widget.location;
+    final normalizedVehicle = _vehicleController.text.trim().toUpperCase();
+
+    // Prevent duplicate overlapping active bookings for the same vehicle at this location.
+    final hasDuplicate = bookings.bookings.any((b) {
+      if (b.status != BookingStatus.confirmed) return false;
+      if (b.locationId != location.id) return false;
+      if (b.vehicleNumber.trim().toUpperCase() != normalizedVehicle) return false;
+      return b.startTime.isBefore(_end) && b.endTime.isAfter(_start);
+    });
+    if (hasDuplicate) {
+      setState(() => _saving = false);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'An overlapping active booking already exists for this vehicle at this location.',
+          ),
+        ),
+      );
+      return;
+    }
+
     final slot = parking.slotsFor(location.id).where((s) => s.id == _slotId).cast<ParkingSlot?>().firstWhere((s) => s != null, orElse: () => null);
     if (slot == null || !slot.isAvailable || !location.isActive) {
       setState(() => _saving = false);

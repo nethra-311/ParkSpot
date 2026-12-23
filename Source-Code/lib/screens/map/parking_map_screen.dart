@@ -162,6 +162,19 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
     _mapController.move(camera.center, nextZoom);
   }
 
+  void _recenterToDemoLocation() {
+    _mapController.move(kDemoReferenceLocation, 14);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Centered on Coimbatore city center (simulated demo reference location).',
+        ),
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
   void _selectLocation(ParkingLocation location) {
     setState(() => _selectedLocationId = location.id);
     final currentZoom = _mapController.camera.zoom;
@@ -215,7 +228,7 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
       isScrollControlled: true,
       builder: (sheetContext) {
         return SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(
               AppConstants.spacingMD,
               0,
@@ -277,8 +290,15 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
                     SlotStatusChip(
                       status: _toWidgetStatus(status),
                       label: location.isActive
-                          ? '${status.label} Â· ${location.availableSlots} free'
+                          ? '${status.label} · ${location.availableSlots} free'
                           : 'Inactive / Maintenance',
+                    ),
+                    Chip(
+                      avatar: const Icon(Icons.near_me_outlined, size: 14),
+                      label: Text(
+                        '${distanceKmFrom(location).toStringAsFixed(1)} km',
+                      ),
+                      visualDensity: VisualDensity.compact,
                     ),
                     for (final type in location.vehicleTypes)
                       Chip(
@@ -294,7 +314,7 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
                       label: 'Available',
                       value: location.isActive
                           ? '${location.availableSlots}'
-                          : 'â€”',
+                          : '—',
                       accent: statusColor,
                     ),
                     const SizedBox(width: 8),
@@ -328,7 +348,7 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
                 const DemoDataBanner(
                   compact: true,
                   message:
-                      'Simulated demo availability â€” not connected to live parking sensors.',
+                      'Simulated demo availability — not connected to live parking sensors.',
                 ),
                 const SizedBox(height: AppConstants.spacingMD),
                 Row(
@@ -553,6 +573,12 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
                     ),
                     const SizedBox(height: AppConstants.spacingSM),
                     _MapControlButton(
+                      icon: Icons.my_location_rounded,
+                      tooltip: 'Center on Coimbatore (demo location)',
+                      onPressed: _recenterToDemoLocation,
+                    ),
+                    const SizedBox(height: AppConstants.spacingSM),
+                    _MapControlButton(
                       icon: Icons.center_focus_strong_rounded,
                       tooltip: 'Fit all parking locations',
                       onPressed: _fitVisibleMarkers,
@@ -606,7 +632,7 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
                       ],
                     ),
                     _AttributionPill(
-                      label: 'Â© OpenStreetMap contributors',
+                      label: '© OpenStreetMap contributors',
                       backgroundColor:
                           colorScheme.surface.withValues(alpha: 0.9),
                       foregroundColor: colorScheme.onSurfaceVariant,

@@ -86,7 +86,12 @@ class _AvailabilityDashboardScreenState
         final stats = provider.allStats;
         final results = provider.filteredLocations;
         final filters = provider.filters;
-        final fullLocations = locations.where((l) => l.isActive && l.availableSlots <= 0).length;
+        final limitedSlots = locations
+            .where((l) => l.availabilityStatus == AvailabilityStatus.limited)
+            .fold<int>(0, (sum, l) => sum + l.availableSlots);
+        final fullLocations = locations
+            .where((l) => l.isActive && l.availableSlots <= 0)
+            .length;
 
         return ListView(
           padding: const EdgeInsets.all(AppConstants.spacingMD),
@@ -109,7 +114,8 @@ class _AvailabilityDashboardScreenState
                 _SummaryStatCard(label: 'Total Locations', value: '${stats.totalLocations}', icon: Icons.place_outlined, accent: colorScheme.primary),
                 _SummaryStatCard(label: 'Total Slots', value: '${stats.totalSlots}', icon: Icons.grid_view_rounded, accent: colorScheme.secondary),
                 _SummaryStatCard(label: 'Available Slots', value: '${stats.availableSlots}', icon: Icons.event_available_outlined, accent: colors.available),
-                _SummaryStatCard(label: 'Occupied Slots', value: '${stats.occupiedSlots}', icon: Icons.local_parking_outlined, accent: colors.limited),
+                _SummaryStatCard(label: 'Limited Slots', value: '$limitedSlots', icon: Icons.warning_amber_rounded, accent: colors.limited),
+                _SummaryStatCard(label: 'Occupied Slots', value: '${stats.occupiedSlots}', icon: Icons.local_parking_outlined, accent: colorScheme.tertiary),
                 _SummaryStatCard(label: 'Full Locations', value: '$fullLocations', icon: Icons.block_outlined, accent: colors.full),
               ],
             ),
@@ -143,7 +149,8 @@ class _AvailabilityDashboardScreenState
                 if (i > 0) const SizedBox(height: 12),
                 ParkingCard(
                   name: results[i].name,
-                  area: '${results[i].area} • ${results[i].address}',
+                  area:
+                      '${results[i].area} • ${distanceKmFrom(results[i]).toStringAsFixed(1)} km • ${results[i].address}',
                   availableSlots: results[i].availableSlots,
                   totalSlots: results[i].totalSlots,
                   pricePerHour: results[i].pricePerHour,

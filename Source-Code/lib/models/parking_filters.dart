@@ -1,9 +1,29 @@
+import 'package:latlong2/latlong.dart';
+
 import 'enums.dart';
 import 'parking_location.dart';
+
+/// Reference point used for demo distance calculations (Coimbatore city center).
+const LatLng kDemoReferenceLocation = LatLng(11.0168, 76.9558);
+
+const Distance _kGeoDistance = Distance();
+
+/// Approximate straight-line distance in kilometers from [origin] to [loc].
+double distanceKmFrom(
+  ParkingLocation loc, {
+  LatLng origin = kDemoReferenceLocation,
+}) {
+  return _kGeoDistance.as(
+    LengthUnit.Kilometer,
+    origin,
+    LatLng(loc.latitude, loc.longitude),
+  );
+}
 
 /// Sort orders supported by the Map and Availability parking views.
 enum ParkingSortOption {
   defaultOrder,
+  nearestFirst,
   priceLowToHigh,
   priceHighToLow,
   mostAvailable,
@@ -11,6 +31,7 @@ enum ParkingSortOption {
 
   String get label => switch (this) {
         ParkingSortOption.defaultOrder => 'Default',
+        ParkingSortOption.nearestFirst => 'Nearest (Demo)',
         ParkingSortOption.priceLowToHigh => 'Lowest Price',
         ParkingSortOption.priceHighToLow => 'Highest Price',
         ParkingSortOption.mostAvailable => 'Most Available',
@@ -25,6 +46,7 @@ class ParkingFilters {
     this.searchQuery = '',
     this.statusFilter,
     this.maxPricePerHour,
+    this.maxDistanceKm,
     this.vehicleType,
     this.area,
     this.amenity,
@@ -37,6 +59,7 @@ class ParkingFilters {
   final String searchQuery;
   final AvailabilityStatus? statusFilter;
   final double? maxPricePerHour;
+  final double? maxDistanceKm;
   final VehicleType? vehicleType;
   final String? area;
   final String? amenity;
@@ -52,6 +75,7 @@ class ParkingFilters {
     var count = 0;
     if (statusFilter != null) count += 1;
     if (maxPricePerHour != null) count += 1;
+    if (maxDistanceKm != null) count += 1;
     if (vehicleType != null) count += 1;
     if (area != null && area!.isNotEmpty) count += 1;
     if (amenity != null && amenity!.isNotEmpty) count += 1;
@@ -68,6 +92,8 @@ class ParkingFilters {
     bool clearStatusFilter = false,
     double? maxPricePerHour,
     bool clearMaxPrice = false,
+    double? maxDistanceKm,
+    bool clearMaxDistance = false,
     VehicleType? vehicleType,
     bool clearVehicleType = false,
     String? area,
@@ -83,6 +109,8 @@ class ParkingFilters {
           clearStatusFilter ? null : (statusFilter ?? this.statusFilter),
       maxPricePerHour:
           clearMaxPrice ? null : (maxPricePerHour ?? this.maxPricePerHour),
+      maxDistanceKm:
+          clearMaxDistance ? null : (maxDistanceKm ?? this.maxDistanceKm),
       vehicleType: clearVehicleType ? null : (vehicleType ?? this.vehicleType),
       area: clearArea ? null : (area ?? this.area),
       amenity: clearAmenity ? null : (amenity ?? this.amenity),
@@ -120,6 +148,11 @@ class ParkingFilters {
         return false;
       }
 
+      // Maximum distance filter from demo reference center (km)
+      if (maxDistanceKm != null && distanceKmFrom(loc) > maxDistanceKm!) {
+        return false;
+      }
+
       // Vehicle type filter
       if (vehicleType != null && !loc.vehicleTypes.contains(vehicleType)) {
         return false;
@@ -143,6 +176,10 @@ class ParkingFilters {
     switch (sortBy) {
       case ParkingSortOption.defaultOrder:
         break;
+      case ParkingSortOption.nearestFirst:
+        filtered.sort(
+          (a, b) => distanceKmFrom(a).compareTo(distanceKmFrom(b)),
+        );
       case ParkingSortOption.priceLowToHigh:
         filtered.sort((a, b) => a.pricePerHour.compareTo(b.pricePerHour));
       case ParkingSortOption.priceHighToLow:
@@ -165,6 +202,7 @@ class ParkingFilters {
         other.searchQuery == searchQuery &&
         other.statusFilter == statusFilter &&
         other.maxPricePerHour == maxPricePerHour &&
+        other.maxDistanceKm == maxDistanceKm &&
         other.vehicleType == vehicleType &&
         other.area == area &&
         other.amenity == amenity &&
@@ -177,6 +215,7 @@ class ParkingFilters {
         searchQuery,
         statusFilter,
         maxPricePerHour,
+        maxDistanceKm,
         vehicleType,
         area,
         amenity,

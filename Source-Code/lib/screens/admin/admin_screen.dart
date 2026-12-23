@@ -17,10 +17,14 @@ class AdminScreen extends StatelessWidget {
     final parking = context.watch<ParkingProvider>();
     final bookings = context.watch<BookingProvider>();
     final locations = parking.locations;
-    final totalLocations = locations.length;
-    final totalSlots = locations.fold<int>(0, (s, l) => s + l.totalSlots);
-    final availableSlots = locations.fold<int>(0, (s, l) => s + l.availableSlots);
-    final occupiedSlots = (totalSlots - availableSlots).clamp(0, totalSlots);
+    final stats = ParkingStats.fromData(
+      locations: locations,
+      bookings: bookings.bookings,
+    );
+    final totalLocations = stats.totalLocations;
+    final totalSlots = stats.totalSlots;
+    final availableSlots = stats.availableSlots;
+    final occupiedSlots = stats.occupiedSlots;
     final fullLocations = locations.where((l) => l.isActive && l.availableSlots <= 0).length;
 
     return ListView(
@@ -67,7 +71,44 @@ class AdminScreen extends StatelessWidget {
                   if (v == 'edit') {
                     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AdminLocationFormScreen(location: loc)));
                   } else if (v == 'toggle') {
-                    await context.read<ParkingProvider>().toggleLocationActive(loc.id, !loc.isActive);
+                    final actionLabel = loc.isActive ? 'Deactivate' : 'Activate';
+                    final ok = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: Text('$actionLabel location?'),
+                        content: Text(
+                          loc.isActive
+                              ? 'Mark "${loc.name}" as inactive for maintenance in demo data?'
+                              : 'Re-activate "${loc.name}" so it appears bookable again?',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx, false),
+                            child: const Text('Cancel'),
+                          ),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(ctx, true),
+                            child: Text(actionLabel),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (ok == true && context.mounted) {
+                      await context
+                          .read<ParkingProvider>()
+                          .toggleLocationActive(loc.id, !loc.isActive);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              loc.isActive
+                                  ? 'Location marked inactive (demo).'
+                                  : 'Location marked active (demo).',
+                            ),
+                          ),
+                        );
+                      }
+                    }
                   } else if (v == 'delete') {
                     final ok = await showDialog<bool>(
                       context: context,
@@ -181,7 +222,8 @@ class _AdminLocationFormScreenState extends State<AdminLocationFormScreen> {
     final parking = context.read<ParkingProvider>();
     final id = widget.location?.id ?? 'loc-${DateTime.now().millisecondsSinceEpoch}';
     final total = int.parse(_total.text.trim());
-    final available = int.parse(_available.text.trim());
+    final rawAvailable = int.parse(_available.text.trim()).clamp(0, total);
+    final available = _isActive ? rawAvailable : 0;
     final location = ParkingLocation(
       id: id,
       name: _name.text.trim(),
