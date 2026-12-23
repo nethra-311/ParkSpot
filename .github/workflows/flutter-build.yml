@@ -1,0 +1,40 @@
+
+name: Build ParkSpot Android APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+
+      - name: Install dependencies
+        working-directory: Source-Code
+        run: flutter pub get
+
+      - name: Run tests
+        working-directory: Source-Code
+        run: flutter test
+
+      - name: Build Android APK
+        working-directory: Source-Code
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ParkSpot-Android-APK
+          path: Source-Code/build/app/outputs/flutter-apk/app-release.apk
