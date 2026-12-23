@@ -8,6 +8,7 @@ import '../../widgets/app_buttons.dart';
 import '../../widgets/demo_data_banner.dart';
 import '../../widgets/section_header.dart';
 import '../../widgets/status_indicator.dart';
+import '../booking/book_slot_screen.dart';
 
 /// Detailed view for a single [ParkingLocation], showing simulated slot
 /// inventory, charges, amenities, and a booking entry button.
@@ -232,16 +233,11 @@ class LocationDetailScreen extends StatelessWidget {
       onBookSlot!(slot);
       return;
     }
-    final slotText = slot != null ? ' bay ${slot.label}' : '';
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            'Demo booking for ${location.name}$slotText arrives in Milestone M4.',
-          ),
-        ),
-      );
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BookSlotScreen(location: location, initialSlot: slot),
+      ),
+    );
   }
 
   ParkingStatus _toWidgetStatus(AvailabilityStatus status) => switch (status) {

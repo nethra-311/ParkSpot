@@ -8,10 +8,16 @@
 ```text
 Build a mobile application with Flutter.
 
-App name: <YOUR APP NAME>
-Statement: <1-2 lines: what the app does, and who it is for>
-Outcome: <1-2 lines: what "done" looks like when you open the app>
-Template: <TEMPLATE REPO URL, or the folder path on this machine>
+Build a mobile application with Flutter.
+
+App name: ParkSpot
+
+Statement: ParkSpot is a smart parking application that helps users find nearby parking locations, check available parking slots, view parking charges and reserve parking spaces. It is designed for vehicle owners who want to find parking easily and reduce the time spent searching for available spaces.
+
+Outcome: A functional and responsive mobile application with an interactive parking map, parking availability dashboard, slot booking, booking history and an admin interface to manage parking locations and availability. Initially, use clearly labelled demonstration data, with a structure that supports future real-time sensor integration.
+
+Template: C:\Users\Hrishi Kesav\Desktop\ParkSpot\ParkSpot
+
 Working folder: Source-Code (the Flutter project lives and runs from here)
 
 STANDING RULES - apply to every step below:

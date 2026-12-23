@@ -1,13 +1,10 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 import 'config/app_constants.dart';
 import 'screens/shell/app_shell.dart';
 import 'themes/app_theme.dart';
 
 /// Root Material 3 application widget for ParkSpot.
-///
-/// Manages light/dark [ThemeMode] locally until the shared `AppState` provider
-/// is wired in Milestone M2.
 class ParkSpotApp extends StatefulWidget {
   const ParkSpotApp({super.key});
 

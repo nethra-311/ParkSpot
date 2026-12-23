@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 import '../../config/app_constants.dart';
 import '../../models/models.dart';
@@ -82,9 +82,11 @@ class _AvailabilityDashboardScreenState
     return ListenableBuilder(
       listenable: provider,
       builder: (context, _) {
+        final locations = provider.locations;
         final stats = provider.allStats;
         final results = provider.filteredLocations;
         final filters = provider.filters;
+        final fullLocations = locations.where((l) => l.isActive && l.availableSlots <= 0).length;
 
         return ListView(
           padding: const EdgeInsets.all(AppConstants.spacingMD),
@@ -95,28 +97,20 @@ class _AvailabilityDashboardScreenState
                   'Simulated demo availability — not connected to live parking sensors.',
             ),
             const SizedBox(height: AppConstants.spacingMD),
-            Row(
+            const SectionHeader(
+              title: 'Overview',
+              subtitle: 'Calculated from local simulated demo data',
+            ),
+            const SizedBox(height: AppConstants.spacingSM),
+            Wrap(
+              spacing: AppConstants.spacingSM,
+              runSpacing: AppConstants.spacingSM,
               children: [
-                _SummaryStatCard(
-                  label: 'Available Slots',
-                  value: '${stats.availableSlots}',
-                  icon: Icons.local_parking_rounded,
-                  accent: colors.available,
-                ),
-                const SizedBox(width: AppConstants.spacingSM),
-                _SummaryStatCard(
-                  label: 'Total Slots',
-                  value: '${stats.totalSlots}',
-                  icon: Icons.grid_view_rounded,
-                  accent: colorScheme.primary,
-                ),
-                const SizedBox(width: AppConstants.spacingSM),
-                _SummaryStatCard(
-                  label: 'Matching',
-                  value: '${results.length}/${provider.locations.length}',
-                  icon: Icons.place_outlined,
-                  accent: colors.limited,
-                ),
+                _SummaryStatCard(label: 'Total Locations', value: '${stats.totalLocations}', icon: Icons.place_outlined, accent: colorScheme.primary),
+                _SummaryStatCard(label: 'Total Slots', value: '${stats.totalSlots}', icon: Icons.grid_view_rounded, accent: colorScheme.secondary),
+                _SummaryStatCard(label: 'Available Slots', value: '${stats.availableSlots}', icon: Icons.event_available_outlined, accent: colors.available),
+                _SummaryStatCard(label: 'Occupied Slots', value: '${stats.occupiedSlots}', icon: Icons.local_parking_outlined, accent: colors.limited),
+                _SummaryStatCard(label: 'Full Locations', value: '$fullLocations', icon: Icons.block_outlined, accent: colors.full),
               ],
             ),
             const SizedBox(height: AppConstants.spacingMD),
@@ -138,10 +132,8 @@ class _AvailabilityDashboardScreenState
                   icon: Icons.search_off_rounded,
                   title: 'No matching parking locations',
                   subtitle: filters.hasSearchQuery
-                      ? 'No locations matched "${filters.trimmedQuery}" with the '
-                          'current filters. Try clearing your search or resetting filters.'
-                      : 'No locations match the selected filter criteria. '
-                          'Reset filters to browse all demo parking sites.',
+                      ? 'No locations matched "${filters.trimmedQuery}" with the current filters. Try clearing your search or resetting filters.'
+                      : 'No locations match the selected filter criteria. Reset filters to browse all demo parking sites.',
                   actionLabel: 'Reset Filters',
                   onAction: provider.resetFilters,
                 ),
@@ -151,7 +143,7 @@ class _AvailabilityDashboardScreenState
                 if (i > 0) const SizedBox(height: 12),
                 ParkingCard(
                   name: results[i].name,
-                  area: '${results[i].area} · ${results[i].address}',
+                  area: '${results[i].area} • ${results[i].address}',
                   availableSlots: results[i].availableSlots,
                   totalSlots: results[i].totalSlots,
                   pricePerHour: results[i].pricePerHour,
@@ -186,10 +178,11 @@ class _SummaryStatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Expanded(
+    return SizedBox(
+      width: 170,
       child: Card(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

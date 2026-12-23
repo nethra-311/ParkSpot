@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -12,6 +12,7 @@ import '../../widgets/map_marker.dart';
 import '../../widgets/parking_search_filter_bar.dart';
 import '../../widgets/status_indicator.dart';
 import '../location/location_detail_screen.dart';
+import '../booking/book_slot_screen.dart';
 
 /// Interactive geographic parking map backed by `flutter_map` and OpenStreetMap.
 ///
@@ -28,6 +29,8 @@ class ParkingMapScreen extends StatefulWidget {
     this.parkingProvider,
     this.locations,
     this.onBookLocation,
+    this.tileProvider,
+    this.showTileLayer = true,
   });
 
   final VoidCallback onOpenAvailability;
@@ -40,6 +43,14 @@ class ParkingMapScreen extends StatefulWidget {
 
   /// Optional booking callback (wired to `BookSlotScreen` in Milestone M4).
   final ValueChanged<ParkingLocation>? onBookLocation;
+
+  /// Optional tile provider override (used by widget tests to avoid real
+  /// network requests). When null, flutter_map uses its default network provider.
+  final TileProvider? tileProvider;
+
+  /// Allows widget tests to disable real OSM tile loading while keeping the
+  /// map UI and markers functional. Defaults to true in the real app.
+  final bool showTileLayer;
 
   @override
   State<ParkingMapScreen> createState() => _ParkingMapScreenState();
@@ -266,7 +277,7 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
                     SlotStatusChip(
                       status: _toWidgetStatus(status),
                       label: location.isActive
-                          ? '${status.label} · ${location.availableSlots} free'
+                          ? '${status.label} Â· ${location.availableSlots} free'
                           : 'Inactive / Maintenance',
                     ),
                     for (final type in location.vehicleTypes)
@@ -283,7 +294,7 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
                       label: 'Available',
                       value: location.isActive
                           ? '${location.availableSlots}'
-                          : '—',
+                          : 'â€”',
                       accent: statusColor,
                     ),
                     const SizedBox(width: 8),
@@ -317,7 +328,7 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
                 const DemoDataBanner(
                   compact: true,
                   message:
-                      'Simulated demo availability — not connected to live parking sensors.',
+                      'Simulated demo availability â€” not connected to live parking sensors.',
                 ),
                 const SizedBox(height: AppConstants.spacingMD),
                 Row(
@@ -373,16 +384,11 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
       widget.onBookLocation!(location);
       return;
     }
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            'Demo booking for ${location.name} (${AppConstants.currencySymbol}'
-            '${_formatPrice(location.pricePerHour)}/hr) arrives in Milestone M4.',
-          ),
-        ),
-      );
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BookSlotScreen(location: location),
+      ),
+    );
   }
 
   ParkingStatus _toWidgetStatus(AvailabilityStatus status) => switch (status) {
@@ -443,22 +449,24 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
                   },
                 ),
                 children: [
-                  TileLayer(
-                    key: ValueKey<int>(_tileLayerRevision),
-                    urlTemplate: _osmTileUrl,
-                    userAgentPackageName: _userAgentPackageName,
-                    maxNativeZoom: 19,
-                    errorTileCallback: _handleTileError,
-                    tileBuilder: isDark
-                        ? (context, tileWidget, tile) => ColorFiltered(
-                              colorFilter: ColorFilter.mode(
-                                Colors.black.withValues(alpha: 0.16),
-                                BlendMode.darken,
-                              ),
-                              child: tileWidget,
-                            )
-                        : null,
-                  ),
+                  if (widget.showTileLayer)
+                    TileLayer(
+                      key: ValueKey<int>(_tileLayerRevision),
+                      urlTemplate: _osmTileUrl,
+                      userAgentPackageName: _userAgentPackageName,
+                      tileProvider: widget.tileProvider,
+                      maxNativeZoom: 19,
+                      errorTileCallback: _handleTileError,
+                      tileBuilder: isDark
+                          ? (context, tileWidget, tile) => ColorFiltered(
+                                colorFilter: ColorFilter.mode(
+                                  Colors.black.withValues(alpha: 0.16),
+                                  BlendMode.darken,
+                                ),
+                                child: tileWidget,
+                              )
+                          : null,
+                    ),
                   MarkerLayer(
                     markers: [
                       for (final location in visible)
@@ -598,7 +606,7 @@ class _ParkingMapScreenState extends State<ParkingMapScreen> {
                       ],
                     ),
                     _AttributionPill(
-                      label: '© OpenStreetMap contributors',
+                      label: 'Â© OpenStreetMap contributors',
                       backgroundColor:
                           colorScheme.surface.withValues(alpha: 0.9),
                       foregroundColor: colorScheme.onSurfaceVariant,
@@ -882,3 +890,4 @@ class _AttributionPill extends StatelessWidget {
     );
   }
 }
+
